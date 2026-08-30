@@ -78,11 +78,35 @@ roscore   # in its own terminal
 
 To drive the real car: `roslaunch mushr_bringup lab-car-2.launch`, then in a separate terminal `rosrun mushr_bringup gamecontroller_teleop_node` (or the keyboard equivalent) if you don't have a controller.
 
-**Autonomous mode on the real car:** the same `auto_driver.py` works, but the real car has no `/ground_truth_pose` (that comes from Gazebo). Point it at your localization instead by using the tf pose source, and make sure a mapping/ESDF pipeline is publishing the `/esdf_node/get_distance_gradient` service on the car:
+### Autonomous mode on the real car
+
+The autonomy proven in the sim also runs on the physical car, but the car needs the perception + localization the sim got for free from Gazebo: a lidar feed, a `map` frame, and the ESDF service. `mushr_navigation/robot_autonomy.launch` brings all of that up (lidar driver, lidar-only hector SLAM for `map -> base_footprint`, the `/cloud` -> octree -> ESDF pipeline, and the routing + follower in hardware mode).
+
+**One-time setup on the Jetson:**
 ```bash
-roslaunch mushr_navigation auto.launch pose_source:=tf
+sudo apt install ros-melodic-urg-node ros-melodic-hector-slam
+cd ~/Lab-Car-2 && git pull && catkin_make
 ```
-This looks up `map -> base_footprint` from tf for the car's pose. Start conservative - lower `base_speed` (e.g. `base_speed:=0.5`) and test in a clear space, since this is an open-loop reactive controller with no global path planning. Keep a teleop/e-stop within reach.
+
+**Run (two terminals):**
+```bash
+# 1) motor + command interface (VESC). Do NOT also start gamepad teleop -- it
+#    publishes /ackermann_cmd too and will fight the autonomy.
+roslaunch mushr_bringup lab-car-2.launch
+# 2) autonomy: lidar, SLAM, ESDF, routing, follower
+roslaunch mushr_navigation robot_autonomy.launch base_speed:=0.5
+```
+`robot_autonomy.launch` sets `pose_source:=tf` (pose from the SLAM `map -> base_footprint` transform) and `stamped:=true` (the vesc's `ackermann_to_vesc` expects `AckermannDriveStamped`, unlike the sim plugin). Check the `lidar_ip` arg matches your UST-10LX, and confirm the URDF's `laser` mount transform matches the real sensor before the first powered run.
+
+**Set a goal on the real car** (same interface as the sim), either:
+- **rviz on a laptop** on the same ROS master (`export ROS_MASTER_URI=http://<robot-ip>:11311`), Fixed Frame `map`, click **2D Nav Goal**; or
+- **over ssh, no GUI:**
+  ```bash
+  rostopic pub -1 /move_base_simple/goal geometry_msgs/PoseStamped \
+    '{header: {frame_id: map}, pose: {position: {x: 2.0, y: 1.0, z: 0.0}, orientation: {w: 1.0}}}'
+  ```
+
+Safety: start with a low `base_speed`, test in clear space, and keep a physical e-stop / kill within reach - this is a reactive controller with local (not global-optimal) planning, and `robot_autonomy.launch` has not been validated on hardware (it can't be exercised in the Gazebo sim).
 
 ## Package Descriptions
 
