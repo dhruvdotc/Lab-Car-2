@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<!-- Autonomous ("auto") driving for the MuSHR car.
+
+     Assumes the simulation stack (gazebo-sim.launch) is already up, which
+     provides the ESDF service, /ground_truth_pose and the ackermann plugin.
+     Then set a goal with rviz's "2D Nav Goal" tool and the car drives there
+     on its own, avoiding obstacles.
+
+     Run:
+       roslaunch mushr_navigation auto.launch
+-->
+<launch>
+  <!-- Pose source: "pose2d" (sim /ground_truth_pose) or "tf" (real car). -->
+  <arg name="pose_source" default="pose2d"/>
+  <arg name="base_speed"  default="1.0"/>
+  <arg name="stamped"     default="false"/>
+
+  <node pkg="mushr_navigation" type="auto_driver.py" name="auto_driver"
+        output="screen">
+    <param name="pose_source" value="$(arg pose_source)"/>
+    <param name="base_speed"  value="$(arg base_speed)"/>
+    <param name="stamped"     value="$(arg stamped)"/>
+  </node>
+</launch>
