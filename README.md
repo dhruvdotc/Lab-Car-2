@@ -39,6 +39,17 @@ Keys: `w`/`s` drive, `a`/`d` steer, `space` stop, `q` quit.
 
 If you have a gamepad controller (not PlayStation/Nintendo - no native protocol support), use `gazebo_gamecontroller_teleop` instead of `gazebo_keyboard_teleop` in the same command.
 
+### 6. Autonomous driving ("auto" mode)
+Instead of driving by hand, you can let the car drive itself to a goal you click, avoiding walls and pedestrians on the way. In a **new** terminal:
+```bash
+docker exec -it lab-car-gazebo bash -lc "source /opt/ros/melodic/setup.bash && source /home/Lab-Car-2/devel/setup.bash && roslaunch mushr_navigation auto.launch"
+```
+Then in the **RViz** window, click the **2D Nav Goal** button in the toolbar and click-drag a point in the map. The car plans a heading toward it and drives there on its own. Set a new goal any time to redirect it; it stops automatically when it arrives (within ~0.4 m) and refuses to drive into obstacles (it eases down and stops if a wall or person is directly ahead).
+
+How it works: `auto_driver.py` is a reactive potential-field controller. It pulls toward the goal (`/move_base_simple/goal`), pushes away from obstacles using the ESDF distance-gradient service (`/esdf_node/get_distance_gradient`), blends the two into a desired heading, and converts that to an Ackermann steering angle + speed on `/ackermann_cmd`. Tunables (cruise speed, avoidance distances, steering gain) are ROS params on the node - see the top of `src/mushr_navigation/scripts/auto_driver.py` or override them in `auto.launch`.
+
+Don't run teleop and auto at the same time - both publish `/ackermann_cmd` and would fight each other.
+
 ### Stopping the simulator
 In the terminal running `docker compose up`, press `Ctrl+C`, or from another terminal:
 ```bash
@@ -67,6 +78,12 @@ roscore   # in its own terminal
 
 To drive the real car: `roslaunch mushr_bringup lab-car-2.launch`, then in a separate terminal `rosrun mushr_bringup gamecontroller_teleop_node` (or the keyboard equivalent) if you don't have a controller.
 
+**Autonomous mode on the real car:** the same `auto_driver.py` works, but the real car has no `/ground_truth_pose` (that comes from Gazebo). Point it at your localization instead by using the tf pose source, and make sure a mapping/ESDF pipeline is publishing the `/esdf_node/get_distance_gradient` service on the car:
+```bash
+roslaunch mushr_navigation auto.launch pose_source:=tf
+```
+This looks up `map -> base_footprint` from tf for the car's pose. Start conservative - lower `base_speed` (e.g. `base_speed:=0.5`) and test in a clear space, since this is an open-loop reactive controller with no global path planning. Keep a teleop/e-stop within reach.
+
 ## Package Descriptions
 
 | Package | Description |
@@ -75,7 +92,7 @@ To drive the real car: `roslaunch mushr_bringup lab-car-2.launch`, then in a sep
 | **mushr_bringup** | Real-car bringup on the TX2. Launches the VESC driver and ackermann/odom conversion, plus keyboard and gamepad teleop nodes. |
 | **mushr_description** | Robot model - `racecar.urdf` with links, wheels, LIDAR, and camera sensor definitions. |
 | **mushr_control** | Empty placeholder (no source yet). |
-| **mushr_navigation** | Empty placeholder (no source yet). |
+| **mushr_navigation** | Autonomous ("auto") driving. `auto_driver.py` reactive potential-field navigator: drives to a clicked goal while avoiding obstacles via the ESDF gradient. Launch with `auto.launch`. |
 
 Third-party (vendored): `vesc` (motor driver + ackermann/odom conversion), `realsense-ros` (real-camera driver, not built for the sim image), `pedsim_ros_with_gazebo` (pedestrian sim), `gazebo_ros_pkgs`, `ros_control`, `vision_opencv`, `image_common`, `ackermann_msgs`, `octomap_msgs`, `control_toolbox`, `realtime_tools`, `depthimage_to_laserscan`.
 
